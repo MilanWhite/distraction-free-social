@@ -13,7 +13,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     private var themeObservation: NSKeyValueObservation?
 
     override init() {
-        webView = Browser.makeWebView(for: Site.current)
+        webView = Browser.makeWebView()
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -21,8 +21,14 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
             let color = view.themeColor
             Task { @MainActor in self?.themeColor = color }
         }
+        // Pull down at the top of the page to reload, like Safari.
+        let refresh = UIRefreshControl()
+        refresh.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
+        webView.scrollView.refreshControl = refresh
         Task {
-            await installBlocklist()
+            // Get the newest scripts first (up to 3 s; otherwise use what we have).
+            _ = await Scripts.update(timeout: 3)
+            await applyScripts()
             if webView.url == nil { webView.load(URLRequest(url: site.home)) }
         }
     }
@@ -34,18 +40,42 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         }
     }
 
-    /// Called when the app comes back to the foreground. If iOS killed the
-    /// page's web process while we were away, reload instead of showing black.
-    func checkAlive() {
-        guard webView.url != nil else { return }
-        webView.evaluateJavaScript("1") { [weak self] _, error in
-            if error != nil { self?.webView.reload() }
+    /// Called when the app comes back to the foreground.
+    func didBecomeActive() {
+        // If iOS killed the page's web process while we were away, reload
+        // instead of showing a black page.
+        if webView.url != nil {
+            webView.evaluateJavaScript("1") { [weak self] _, error in
+                if error != nil { self?.webView.reload() }
+            }
         }
+        // Pick up script fixes pushed since the app was last opened. Only reloads
+        // the page if a script actually changed.
+        Task {
+            if await Scripts.update(timeout: 10) {
+                await applyScripts()
+                webView.reload()
+            }
+        }
+    }
+
+    @objc private func pullToRefresh() {
+        webView.reload()
+    }
+
+    private func endRefreshing() {
+        webView.scrollView.refreshControl?.endRefreshing()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { endRefreshing() }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { endRefreshing() }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        endRefreshing()
     }
 
     // MARK: Setup
 
-    private static func makeWebView(for site: Site) -> WKWebView {
+    private static func makeWebView() -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default() // cookies and logins persist
         config.allowsInlineMediaPlayback = true
@@ -53,36 +83,36 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         config.mediaTypesRequiringUserActionForPlayback = []
         // Present as iPhone Safari so sites (and Google sign-in) treat us like Safari.
         config.applicationNameForUserAgent = safariSuffix
-        if let script = resource(site.rawValue, "js") {
-            config.userContentController.addUserScript(
-                WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        }
 
         let view = WKWebView(frame: .zero, configuration: config)
         view.allowsBackForwardNavigationGestures = true // Safari-style edge swipe back
         view.isOpaque = false
         view.backgroundColor = .systemBackground
+        // The sites place their own bars around the home indicator (CSS
+        // safe-area insets), so don't add extra space underneath them.
+        view.scrollView.contentInsetAdjustmentBehavior = .never
         return view
     }
 
-    /// Network-level blocking of ad and tracker requests (Safari content-blocker format).
-    private func installBlocklist() async {
-        guard let json = Self.resource("blocklist", "json"),
-              let store = WKContentRuleListStore.default(),
-              let list = try? await store.compileContentRuleList(forIdentifier: "dfs-blocklist", encodedContentRuleList: json)
-        else { return }
-        webView.configuration.userContentController.add(list)
+    /// Installs the current site script and network block list.
+    private func applyScripts() async {
+        let content = webView.configuration.userContentController
+        content.removeAllUserScripts()
+        if let script = Scripts.text(Scripts.files[0]) {
+            content.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        content.removeAllContentRuleLists()
+        if let json = Scripts.text(Scripts.files[1]),
+           let store = WKContentRuleListStore.default(),
+           let list = try? await store.compileContentRuleList(forIdentifier: "dfs-blocklist", encodedContentRuleList: json) {
+            content.add(list)
+        }
     }
 
     private static var safariSuffix: String {
         let parts = UIDevice.current.systemVersion.split(separator: ".")
         let version = parts.prefix(2).joined(separator: ".")
         return "Version/\(version) Mobile/15E148 Safari/604.1"
-    }
-
-    private static func resource(_ name: String, _ ext: String) -> String? {
-        guard let url = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "Filters") else { return nil }
-        return try? String(contentsOf: url, encoding: .utf8)
     }
 
     // MARK: Navigation rules

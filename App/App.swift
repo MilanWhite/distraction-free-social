@@ -1,8 +1,15 @@
+import AVFoundation
 import SwiftUI
 import WebKit
 
 @main
 struct SiteApp: App {
+    init() {
+        // Video sound plays like a video app (also with the silent switch on), and
+        // Picture-in-Picture keeps playing after you leave the app.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+    }
+
     var body: some Scene {
         WindowGroup { RootView() }
     }
@@ -15,13 +22,15 @@ struct RootView: View {
 
     var body: some View {
         WebViewHost(view: browser.webView)
-            // Fill the status-bar and home-indicator strips with the site's own
-            // colour, the way Safari does.
+            // Down to the bottom edge: the sites draw their own bars around the
+            // home indicator, so there is no empty strip at the bottom.
+            .ignoresSafeArea(.container, edges: .bottom)
+            // Behind the status bar, use the site's own colour, the way Safari does.
             .background(Color(browser.themeColor ?? .systemBackground).ignoresSafeArea())
             .ignoresSafeArea(.keyboard) // the web page handles the keyboard itself
             .onOpenURL { browser.open($0) }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { browser.checkAlive() }
+                if phase == .active { browser.didBecomeActive() }
             }
     }
 }
