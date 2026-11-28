@@ -1,0 +1,12 @@
+{
+  "name": "distraction-free-social",
+  "private": true,
+  "description": "Dev-only checks for the filter scripts. The app itself has no JS dependencies.",
+  "scripts": {
+    "test": "node tools/test-filters.js",
+    "userscripts": "node tools/make-userscripts.js"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  }
+}
