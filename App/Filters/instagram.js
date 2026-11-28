@@ -82,6 +82,7 @@
     html[data-dfs-page="explore"] main a[href^="/p/"],
     html[data-dfs-page="explore"] main a[href^="/reel/"]
     ${HIDE_ALL_VIDEO_POSTS ? ', a[href*="/reel/"]' : ''} { display: none !important; }
+    [data-dfs-slot-hide] { display: none !important; }
   `;
   const addStyle = () => {
     const s = document.createElement('style');
@@ -143,9 +144,21 @@
     if (next) next.click();
   }, 400);
 
+  // 6. The Reels button sits in one of six equal slots in the bottom bar. Hiding
+  //    only the link leaves an empty slot (a gap between Messages and Search), so
+  //    hide the whole slot and let the other icons space out evenly.
+  const hideReelsSlot = () => {
+    for (const a of document.querySelectorAll('a[href="/reels/"]')) {
+      let slot = a;
+      for (let i = 0; i < 5 && slot.parentElement; i++, slot = slot.parentElement) {
+        if (slot.parentElement.childElementCount >= 4) { slot.dataset.dfsSlotHide = '1'; break; }
+      }
+    }
+  };
+
   // Run the DOM checks on every page change. MutationObserver callbacks run
   // before the browser paints, so nothing flashes on screen first.
-  const onChange = () => { checkRoute(); lockSwipers(); };
+  const onChange = () => { checkRoute(); lockSwipers(); hideReelsSlot(); };
   const start = () => {
     new MutationObserver(onChange).observe(document.documentElement, { childList: true, subtree: true });
     onChange();
