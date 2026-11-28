@@ -108,5 +108,69 @@
     const skip = player.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, [class*="skip-button"]');
     if (skip) skip.click();
   }, 300);
+
+  // 4. Use the whole screen. YouTube's page already pads its bottom bar for the
+  //    iPhone home indicator (env(safe-area-inset-bottom)), but that only takes
+  //    effect with viewport-fit=cover, which YouTube leaves out.
+  const coverViewport = () => {
+    const m = document.querySelector('meta[name="viewport"]');
+    if (m && !/viewport-fit/.test(m.content)) m.content = m.content.replace(/,?\s*$/, '') + ', viewport-fit=cover';
+    return !!m;
+  };
+  if (!coverViewport()) {
+    const mo = new MutationObserver(() => { if (coverViewport()) mo.disconnect(); });
+    mo.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  // 5. Tapping the YouTube logo or Home while already on Home: scroll to the top,
+  //    or refresh if you're already at the top (like the YouTube app).
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest && e.target.closest('ytm-home-logo, ytm-pivot-bar-item-renderer');
+    if (!t || location.pathname !== '/') return;
+    if (t.tagName !== 'YTM-HOME-LOGO' && !t.querySelector('.pivot-w2w')) return; // only the Home tab
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'smooth' });
+    else location.reload();
+  }, true);
+
+  // 6. Picture-in-Picture button in the player's top-right controls (next to
+  //    subtitles and settings), so it fades in and out with YouTube's own buttons.
+  //    The video floats in a corner while you browse, and keeps playing outside the app.
+  const enterPip = () => {
+    const v = document.querySelector('.html5-video-player video');
+    if (!v) return;
+    if (v.webkitSupportsPresentationMode && v.webkitSupportsPresentationMode('picture-in-picture')) {
+      v.webkitSetPresentationMode(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
+    } else if (document.pictureInPictureEnabled) {
+      (document.pictureInPictureElement ? document.exitPictureInPicture() : v.requestPictureInPicture()).catch(() => {});
+    }
+  };
+  const SVG = 'http://www.w3.org/2000/svg';
+  const addPipButton = () => {
+    const bar = document.querySelector('.ytwPlayerTopControlsPlayerControlsTopRight');
+    if (!bar || bar.querySelector('.dfs-pip')) return;
+    const b = document.createElement('button');
+    b.className = 'dfs-pip';
+    b.setAttribute('aria-label', 'Picture in picture');
+    // Built with DOM calls, not innerHTML: YouTube enforces Trusted Types.
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '24');
+    svg.setAttribute('height', '24');
+    const outer = document.createElementNS(SVG, 'path');
+    outer.setAttribute('d', 'M21 3H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18v14z');
+    const inner = document.createElementNS(SVG, 'path');
+    inner.setAttribute('d', 'M19 11h-8v6h8v-6z');
+    svg.append(outer, inner);
+    b.append(svg);
+    b.addEventListener('click', (e) => { e.stopPropagation(); enterPip(); });
+    bar.insertBefore(b, bar.firstChild);
+  };
+  const pipStyle = document.createElement('style');
+  pipStyle.textContent = `.dfs-pip { width: 48px; height: 48px; padding: 0; border: 0; background: transparent;
+    display: inline-flex; align-items: center; justify-content: center; fill: #fff; }`;
+  (document.head || document.documentElement).appendChild(pipStyle);
+  new MutationObserver(addPipButton).observe(document.documentElement, { childList: true, subtree: true });
 })();
 true;
