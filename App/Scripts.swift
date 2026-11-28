@@ -65,9 +65,10 @@ enum Scripts {
               let body = String(data: data, encoding: .utf8),
               isValid(file, body)
         else { return false } // offline, GitHub down, or a bad file: keep what we have
-        if body == text(file) { return false }
+        let changed = body != text(file)
+        // Always keep the latest good download (also proves downloading works).
         try? data.write(to: cacheDir.appendingPathComponent(file), options: .atomic)
-        return true
+        return changed
     }
 
     /// Never install something that isn't one of our files (an error page, say).
