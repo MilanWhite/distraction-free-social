@@ -1,12 +1,14 @@
-# Builds unsigned YouTube.ipa and Instagram.ipa on a GitHub macOS runner. SideStore signs them
-# on the phone with your free Apple account.
+# Two jobs run in parallel on GitHub's free macOS machines:
 #
-# - Every push that changes the app: the .ipa is attached to the run as an artifact.
-#   (Pushes that only touch docs, Markdown or the Windows test tools are skipped
-#   to save build minutes.)
-# - Push a tag like v1.0.3: the .ipa is also published as a GitHub Release,
-#   which you can download straight from Safari on the phone.
-# - "Run workflow" on the Actions tab builds on demand.
+# build      Unsigned YouTube.ipa and Instagram.ipa. SideStore signs them on the
+#            phone with your free Apple account. Push a tag like v2.1.0 to also
+#            publish them as a GitHub Release you can download in Safari.
+# simulator  Builds both apps for the iOS Simulator, opens them on a simulated
+#            iPhone and saves screenshots (artifact "simulator-screenshots"), so
+#            layout changes can be checked before anything goes on your phone.
+#
+# Pushes that only touch docs, Markdown or the Windows test tools are skipped.
+# "Run workflow" on the Actions tab runs it on demand.
 name: Build IPA
 run-name: Build YouTube.ipa and Instagram.ipa (${{ github.ref_name }})
 
@@ -35,7 +37,16 @@ jobs:
       - name: Build both apps (unsigned)
         run: |
           for app in YouTube Instagram; do
-            xcodebuild               -project Social.xcodeproj               -target "$app"               -configuration Release               -sdk iphoneos               CURRENT_PROJECT_VERSION=${{ github.run_number }}               CODE_SIGNING_ALLOWED=NO               CODE_SIGNING_REQUIRED=NO               CODE_SIGN_IDENTITY=""               build
+            xcodebuild \
+              -project Social.xcodeproj \
+              -target "$app" \
+              -configuration Release \
+              -sdk iphoneos \
+              CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              build
           done
 
       - name: Package .ipa files
@@ -57,3 +68,75 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${{ github.ref_name }}" YouTube.ipa Instagram.ipa --title "${{ github.ref_name }}" --notes "Unsigned builds. Install both with SideStore."
+
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build both apps for the iOS Simulator
+        run: |
+          for app in YouTube Instagram; do
+            xcodebuild \
+              -project Social.xcodeproj \
+              -target "$app" \
+              -configuration Debug \
+              -sdk iphonesimulator \
+              ARCHS=arm64 \
+              ONLY_ACTIVE_ARCH=NO \
+              CODE_SIGN_IDENTITY=- \
+              CODE_SIGNING_REQUIRED=NO \
+              build
+          done
+
+      - name: Start a simulated iPhone
+        run: |
+          # Newest iOS runtime, first iPhone model in it.
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          runtimes = sorted((k for k in devices if "iOS" in k),
+                            key=lambda k: [int(x) for x in k.split("iOS-")[1].split("-")])
+          for rt in reversed(runtimes):
+              phones = [d for d in devices[rt] if d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"]); break
+          ')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryLevel 100 --cellularBars 4 || true
+
+      - name: Open the apps and take screenshots
+        run: |
+          mkdir -p shots
+          shot() { sleep "$2"; xcrun simctl io "$UDID" screenshot "shots/$1.png"; }
+          xcrun simctl install "$UDID" build/Debug-iphonesimulator/YouTube.app
+          xcrun simctl install "$UDID" build/Debug-iphonesimulator/Instagram.app
+
+          xcrun simctl launch "$UDID" local.dfsocial.youtube
+          shot 1-youtube-home 30
+          xcrun simctl openurl "$UDID" "dfs-youtube://open?u=https%3A%2F%2Fm.youtube.com%2Fresults%3Fsearch_query%3Dcooking"
+          shot 2-youtube-search 20
+          xcrun simctl openurl "$UDID" "dfs-youtube://open?u=https%3A%2F%2Fm.youtube.com%2Fwatch%3Fv%3D3bz58SMRkfc"
+          shot 3-youtube-video 25
+
+          xcrun simctl launch "$UDID" local.dfsocial.instagram
+          shot 4-instagram-start 30
+
+          # Apps still running = no crash on launch.
+          xcrun simctl spawn "$UDID" launchctl list | grep -E "local\.dfsocial\.(youtube|instagram)" || echo "WARNING: an app is not running"
+          ls -l shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-screenshots
+          path: shots
