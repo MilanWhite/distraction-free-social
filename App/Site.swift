@@ -50,9 +50,30 @@ enum Site: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The deep link the widgets use, e.g. dfs://youtube
-    init?(deepLink url: URL) {
-        guard url.scheme == "dfs", let host = url.host, let site = Site(rawValue: host) else { return nil }
-        self = site
+    /// Which site this app is. The YouTube and Instagram apps are built from the
+    /// same code; each sets DFSSite in its Info.plist (see project.yml).
+    static let current: Site =
+        Site(rawValue: Bundle.main.object(forInfoDictionaryKey: "DFSSite") as? String ?? "") ?? .youtube
+
+    /// URL scheme each app registers, so one can hand a link to the other:
+    /// dfs-youtube://open?u=<link>, dfs-instagram://open?u=<link>
+    var appScheme: String { "dfs-" + rawValue }
+
+    func handoffURL(for link: URL) -> URL? {
+        var c = URLComponents()
+        c.scheme = appScheme
+        c.host = "open"
+        c.queryItems = [URLQueryItem(name: "u", value: link.absoluteString)]
+        return c.url
+    }
+
+    /// The link inside a handoff URL from the other app, if it belongs to this site.
+    func link(fromHandoff url: URL) -> URL? {
+        guard url.scheme == appScheme,
+              let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "u" })?.value,
+              let link = URL(string: value), owns(link)
+        else { return nil }
+        return link
     }
 }
