@@ -29,8 +29,18 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
             // Get the newest scripts first (up to 3 s; otherwise use what we have).
             _ = await Scripts.update(timeout: 3)
             await applyScripts()
-            if webView.url == nil { webView.load(URLRequest(url: site.home)) }
+            if webView.url == nil { webView.load(URLRequest(url: startURL)) }
         }
+    }
+
+    /// The home page, or a page given at launch with `-DFSStartURL <url>`
+    /// (used by the simulator check in CI; normal launches never set it).
+    private var startURL: URL {
+        if let value = UserDefaults.standard.string(forKey: "DFSStartURL"),
+           let url = URL(string: value), site.owns(url) {
+            return url
+        }
+        return site.home
     }
 
     /// The other app handed us a link (e.g. a YouTube link tapped in Instagram).

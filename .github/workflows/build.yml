@@ -121,17 +121,25 @@ jobs:
           xcrun simctl install "$UDID" build/Debug-iphonesimulator/YouTube.app
           xcrun simctl install "$UDID" build/Debug-iphonesimulator/Instagram.app
 
-          xcrun simctl launch "$UDID" local.dfsocial.youtube
-          shot 1-youtube-home 30
-          xcrun simctl openurl "$UDID" "dfs-youtube://open?u=https%3A%2F%2Fm.youtube.com%2Fresults%3Fsearch_query%3Dcooking"
-          shot 2-youtube-search 20
-          xcrun simctl openurl "$UDID" "dfs-youtube://open?u=https%3A%2F%2Fm.youtube.com%2Fwatch%3Fv%3D3bz58SMRkfc"
-          shot 3-youtube-video 25
+          # Open a page with -DFSStartURL (a launch option the apps read), so no
+          # "Open in …?" system prompt covers the screen.
+          open_page() { xcrun simctl launch --terminate-running-process "$UDID" "$1" -DFSStartURL "$2"; }
 
-          xcrun simctl launch "$UDID" local.dfsocial.instagram
+          open_page local.dfsocial.youtube "https://m.youtube.com/"
+          shot 1-youtube-home 30
+          open_page local.dfsocial.youtube "https://m.youtube.com/results?search_query=cooking"
+          shot 2-youtube-search 25
+          open_page local.dfsocial.youtube "https://m.youtube.com/watch?v=3bz58SMRkfc"
+          shot 3-youtube-video 25
+          open_page local.dfsocial.instagram "https://www.instagram.com/"
           shot 4-instagram-start 30
 
-          # Apps still running = no crash on launch.
+          # Did each app download its scripts from GitHub (not just the built-in copy)?
+          for id in local.dfsocial.youtube local.dfsocial.instagram; do
+            dir="$(xcrun simctl get_app_container "$UDID" "$id" data)/Library/Application Support/Scripts"
+            echo "$id downloaded scripts:"; ls -l "$dir" 2>/dev/null || echo "  none (used the built-in copy)"
+          done
+          # Apps still running = no crash.
           xcrun simctl spawn "$UDID" launchctl list | grep -E "local\.dfsocial\.(youtube|instagram)" || echo "WARNING: an app is not running"
           ls -l shots
 
