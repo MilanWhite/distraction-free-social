@@ -134,42 +134,56 @@
     else location.reload();
   }, true);
 
-  // 6. Picture-in-Picture button in the player's top-right controls (next to
-  //    subtitles and settings), so it fades in and out with YouTube's own buttons.
-  //    The video floats in a corner while you browse, and keeps playing outside the app.
+  // 6. Minimise button: a down-arrow at the top left of the player, like the
+  //    YouTube app. It sends the video to iPhone's Picture-in-Picture window, which
+  //    floats in a corner while you browse and keeps playing outside the app.
+  //    It's attached to the player's control overlay itself (not to a button row,
+  //    which differs when signed in) and fades in and out with YouTube's controls.
+  // Only ever enters the floating window (iOS has its own button to bring it
+  // back), and ignores repeat taps within a second.
+  let lastPip = 0;
   const enterPip = () => {
+    if (Date.now() - lastPip < 1000) return;
+    lastPip = Date.now();
     const v = document.querySelector('.html5-video-player video');
     if (!v) return;
     if (v.webkitSupportsPresentationMode && v.webkitSupportsPresentationMode('picture-in-picture')) {
-      v.webkitSetPresentationMode(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
-    } else if (document.pictureInPictureEnabled) {
-      (document.pictureInPictureElement ? document.exitPictureInPicture() : v.requestPictureInPicture()).catch(() => {});
+      if (v.webkitPresentationMode !== 'picture-in-picture') v.webkitSetPresentationMode('picture-in-picture');
+    } else if (document.pictureInPictureEnabled && !document.pictureInPictureElement) {
+      v.requestPictureInPicture().catch(() => {});
     }
   };
   const SVG = 'http://www.w3.org/2000/svg';
   const addPipButton = () => {
-    const bar = document.querySelector('.ytwPlayerTopControlsPlayerControlsTopRight');
-    if (!bar || bar.querySelector('.dfs-pip')) return;
+    const overlay = document.querySelector('#player-control-overlay');
+    if (!overlay || overlay.querySelector('.dfs-pip')) return;
     const b = document.createElement('button');
     b.className = 'dfs-pip';
-    b.setAttribute('aria-label', 'Picture in picture');
+    b.setAttribute('aria-label', 'Minimise video');
     // Built with DOM calls, not innerHTML: YouTube enforces Trusted Types.
     const svg = document.createElementNS(SVG, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '24');
-    svg.setAttribute('height', '24');
-    const outer = document.createElementNS(SVG, 'path');
-    outer.setAttribute('d', 'M21 3H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18v14z');
-    const inner = document.createElementNS(SVG, 'path');
-    inner.setAttribute('d', 'M19 11h-8v6h8v-6z');
-    svg.append(outer, inner);
+    svg.setAttribute('width', '28');
+    svg.setAttribute('height', '28');
+    const arrow = document.createElementNS(SVG, 'path');
+    arrow.setAttribute('d', 'M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'); // chevron down
+    svg.append(arrow);
     b.append(svg);
-    b.addEventListener('click', (e) => { e.stopPropagation(); enterPip(); });
-    bar.insertBefore(b, bar.firstChild);
+    // Capture phase on pointer and click so YouTube's overlay doesn't treat the
+    // tap as "hide controls" first.
+    const stop = (e) => { e.stopPropagation(); };
+    b.addEventListener('touchstart', stop, { passive: true });
+    b.addEventListener('pointerdown', stop);
+    b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); enterPip(); });
+    overlay.appendChild(b);
   };
   const pipStyle = document.createElement('style');
-  pipStyle.textContent = `.dfs-pip { width: 48px; height: 48px; padding: 0; border: 0; background: transparent;
-    display: inline-flex; align-items: center; justify-content: center; fill: #fff; }`;
+  pipStyle.textContent = `
+    .dfs-pip { position: absolute; top: 0; left: 0; z-index: 100; width: 48px; height: 48px;
+      padding: 0; border: 0; background: transparent; display: flex; align-items: center;
+      justify-content: center; fill: #fff; filter: drop-shadow(0 0 2px rgba(0,0,0,.6));
+      transition: opacity .2s; }
+    #player-control-overlay:not(.fadein) .dfs-pip { opacity: 0; pointer-events: none; }`;
   (document.head || document.documentElement).appendChild(pipStyle);
   new MutationObserver(addPipButton).observe(document.documentElement, { childList: true, subtree: true });
 })();
