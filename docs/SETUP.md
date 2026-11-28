@@ -11,7 +11,7 @@ The PC is only needed once, at the start. After that, everything happens on the 
 How the pieces fit:
 
 ```
-GitHub (free Mac in the cloud) ──builds──► Social.ipa ──download on phone──► SideStore installs it
+GitHub (free Mac in the cloud) ──builds──► YouTube.ipa + Instagram.ipa ──download on phone──► SideStore installs them
                                                                        SideStore re-signs it every few days
                                                                        (a daily Shortcuts automation does this)
 ```
@@ -41,7 +41,7 @@ A green run's `.ipa` is attached to the run as a zip. Downloading that on a phon
    ```powershell
    git push origin v1.0.0
    ```
-2. GitHub builds again and attaches `Social.ipa` to a Release named `v1.0.0`. It appears on the repo's **Releases** page.
+2. GitHub builds again and attaches `YouTube.ipa` and `Instagram.ipa` to a Release named `v1.0.0`. It appears on the repo's **Releases** page.
 
 ### A3. Private or public repo (your choice; both are free)
 
@@ -52,7 +52,7 @@ A green run's `.ipa` is attached to the run as a zip. Downloading that on a phon
 
 ## Part B: Install SideStore (PC + iPhone, one time, about 20 min)
 
-SideStore is the app that installs Social with your free Apple Account and re-signs it before Apple's 7-day limit runs out.
+SideStore is the app that installs the YouTube and Instagram apps with your free Apple Account and re-signs them before Apple's 7-day limit runs out.
 
 ### B1. Choose the Apple Account
 
@@ -91,35 +91,38 @@ You can unplug from the PC now. You only need it again in the cases listed in Pa
 
 ---
 
-## Part C: Install Social (iPhone, about 5 min)
+## Part C: Install the YouTube and Instagram apps (iPhone, about 5 min)
+
+There are two apps, named **YouTube** and **Instagram**, with icons matching the official ones. Each opens straight onto its site, full screen, with no extra bars.
 
 1. In Safari, open the repo's **Releases** page. Sign in to GitHub first if the repo is private.
-2. Tap `v1.0.0` → `Social.ipa`, then download it. It goes to Files → Downloads.
+2. Open the newest release, then download **both** `YouTube.ipa` and `Instagram.ipa`. They go to Files → Downloads.
 3. Make sure LocalDevVPN is connected.
-4. Open SideStore → **My Apps** → **+** (top left) → Files → Downloads → `Social.ipa`.
-5. If SideStore asks about app extensions, **keep** them. The home-screen widgets are an extension.
-6. Open **Social** and sign in:
-   - **YouTube:** tap the profile icon → Sign in. Do this first. Google is the sign-in most likely to object to an app. If it shows "This browser or app may not be secure", send me a screenshot.
+4. In SideStore → **My Apps** → **+** (top left) → Files → Downloads, choose `YouTube.ipa`. Wait for it to finish.
+5. Repeat step 4 for `Instagram.ipa`.
+6. Open each app and sign in once. Each app keeps its own login from then on.
+   - **YouTube:** tap the profile icon → Sign in. If Google shows "This browser or app may not be secure", send me a screenshot.
    - **Instagram:** sign in normally.
-   - Both logins are remembered from then on.
+7. Arrange the two icons on your home screen like any other apps.
+
+Links between them: a YouTube link tapped inside Instagram opens in your YouTube app, and the other way round. Links to any other website open in Safari.
+
+Links from *outside* the apps (Messages, Safari, and so on) can't be redirected into these apps on a free account. They open in Safari, or in the official app if you have it installed.
 
 **Free account limits that apply:**
-- **3 sideloaded apps at once:** SideStore + Social = 2, so you have one spare.
-- **10 App IDs per 7 days:** Social uses 2 (the app + its widgets). Updating Social reuses them. Only an app with a new bundle ID uses more.
+- **3 sideloaded apps at once:** SideStore + YouTube + Instagram = 3, which is all of them. To install anything else, you'd have to remove one first.
+- **10 App IDs per 7 days:** each app uses 1. Updating an app reuses its ID. Only an app with a new bundle ID uses more.
 
-### Widgets
+### Coming from the earlier single "Social" app
 
-Long-press the home screen → **Edit** → **Add Widget** → search **Social** → choose one:
-- **YouTube** (small)
-- **Instagram** (small)
-- **YouTube and Instagram** (medium)
+Do this once, before step 1 above:
+1. Delete **Social**: long-press its icon → **Remove App** → **Delete App**. This frees its sideload slot, which you need for the two new apps. Its widgets go with it.
+   - Then open SideStore → **My Apps**. If Social is still listed there, long-press it and choose **Remove**.
+   - If installing the second app later says you've hit the app limit, that means Social is still counted. Remove it in SideStore as above.
+2. You don't need to sign in to SideStore again or touch the PC. Your SideStore setup and the daily refresh automation stay exactly as they are.
+3. Then follow steps 1–7 above. You sign in to YouTube and Instagram again once, because new apps start with empty storage.
 
-Tapping a widget opens Social on that site.
-
-If widgets ever don't appear, use this fallback instead, which costs no App IDs:
-1. In **Shortcuts**, make a new shortcut with one action: **Open URLs** → `dfs://youtube`.
-2. Tap the share icon → **Add to Home Screen**, and choose any name and icon.
-3. Do the same for `dfs://instagram`.
+This week it uses 2 new App IDs. With the 2 that Social used, that's 4 of your 10.
 
 ---
 
@@ -161,13 +164,13 @@ Run the shortcut once by hand. In SideStore → My Apps, the counters should be 
 3. Set **Daily** and **Run Immediately**, and turn **Notify When Run** off.
 4. Choose the `Refresh SideStore` shortcut.
 
-It needs no other upkeep. Refresh All Apps renews **SideStore itself as well as Social**, so neither expires.
+It needs no other upkeep. Refresh All Apps renews **SideStore itself as well as both apps**, so none of them expire.
 
 **If you ever see an app expire:** open LocalDevVPN (Connect), open SideStore, and tap **Refresh All**. Nothing is lost; your logins stay.
 
 ---
 
-## Part E: Updating Social later (only when you want to)
+## Part E: Updating the apps later (only when you want to)
 
 1. Edit the code (filters live in `App/Filters/`).
 2. Run `npm test`, then push.
@@ -178,7 +181,7 @@ It needs no other upkeep. Refresh All Apps renews **SideStore itself as well as 
    ```powershell
    git push origin v1.0.1
    ```
-4. On the phone, download the new `Social.ipa` and open it with SideStore (**+** → Files). It installs over the old one and keeps your logins.
+4. On the phone, download the new `YouTube.ipa` and `Instagram.ipa` and open each with SideStore (**+** → Files). Each installs over the old one and keeps your logins.
 
 To try filter changes in Safari before building:
 1. On the PC, run `npm run userscripts`.
@@ -204,9 +207,9 @@ Being honest about "no upkeep": with free signing, these are the cases where you
 | What happens | What to do |
 |---|---|
 | A daily refresh keeps failing and an app expires | Connect LocalDevVPN → open SideStore → **Refresh All** |
-| A big iOS update or a phone reset breaks the pairing file (SideStore errors when refreshing) | Plug into the PC → iloader → sign in → replace the pairing file (or reinstall SideStore), about 5 min. Social and its logins stay. |
+| A big iOS update or a phone reset breaks the pairing file (SideStore errors when refreshing) | Plug into the PC → iloader → sign in → replace the pairing file (or reinstall SideStore), about 5 min. The apps and their logins stay. |
 | You change your Apple Account password | Sign in to SideStore again |
-| SideStore itself expires (only if refreshes failed for a full 7 days) | Redo Part B4–B5 with the PC, then re-add Social (Part C) |
+| SideStore itself expires (only if refreshes failed for a full 7 days) | Redo Part B4–B5 with the PC, then re-add both apps (Part C) |
 | Instagram or YouTube change their sites and something slips through | Tell me what you see; it's usually a one-line filter change, then Part E |
 
 Removing the weekly limit entirely would take a paid Apple developer account ($99/year). That isn't needed for any of this.
@@ -218,7 +221,7 @@ Removing the weekly limit entirely would take a paid Apple developer account ($9
 - **SideStore says it can't connect / "invalid pairing"**: is LocalDevVPN connected? Are you on Wi-Fi or mobile data? If both are fine, replace the pairing file with iloader (Part G).
 - **"Refresh All Apps" says not signed in**: open SideStore first (that's why the shortcut opens `sidestore://`), then retry.
 - **"Maximum app ID limit reached"**: you installed or tried too many different apps this week. Wait for the 7-day window to pass. Don't change the bundle IDs in `project.yml`.
-- **A video shows a black screen**: tap **YouTube** in the bottom bar once. Tapping the tab you're already on reloads it.
+- **A video shows a black screen**: the app reloads by itself when iOS has discarded the page. If it ever stays black, swipe the app away in the app switcher and open it again.
 - **Google sign-in refused**: send me the exact message.
 - **The build on GitHub fails**: send me the red lines from the failed step.
 

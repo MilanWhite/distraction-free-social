@@ -1,5 +1,7 @@
 # Social: a free, minimal SociaLite replacement
 
+> **Update (v2):** the single app with a bottom bar and widgets became two separate apps, **YouTube** and **Instagram**. They're built from the same code and have icons matching the official ones. Widgets were dropped because iPhone widgets can't be icon-sized. Where this report mentions the bottom bar or widgets, that describes v1. Setup is in [SETUP.md](SETUP.md).
+
 Research report and build plan. Written 2026-11-27.
 
 ## The short version
