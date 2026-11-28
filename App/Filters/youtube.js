@@ -134,57 +134,159 @@
     else location.reload();
   }, true);
 
-  // 6. Minimise button: a down-arrow at the top left of the player, like the
-  //    YouTube app. It sends the video to iPhone's Picture-in-Picture window, which
-  //    floats in a corner while you browse and keeps playing outside the app.
-  //    It's attached to the player's control overlay itself (not to a button row,
-  //    which differs when signed in) and fades in and out with YouTube's controls.
-  // Only ever enters the floating window (iOS has its own button to bring it
-  // back), and ignores repeat taps within a second.
-  let lastPip = 0;
-  const enterPip = () => {
-    if (Date.now() - lastPip < 1000) return;
-    lastPip = Date.now();
-    const v = document.querySelector('.html5-video-player video');
+  // 6. Two buttons at the top left of the player, fading in and out with
+  //    YouTube's own controls (attached to the control overlay itself, since the
+  //    button rows differ when signed in):
+  //    - Down-arrow: shrink the video into the app's small player (bottom right)
+  //      and go back to the page you came from. YouTube's site destroys the video
+  //      when you leave its page, so the app plays it in a second, small page;
+  //      this button asks the app to do that. Without the app (e.g. in Safari) it
+  //      just goes back.
+  //    - Picture-in-Picture: iPhone's floating window, which keeps playing even
+  //      outside the app.
+  const native = () => window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.dfs;
+  const tell = (msg) => { try { native().postMessage(msg); return true; } catch (_) { return false; } };
+  const video = () => document.querySelector('.html5-video-player video');
+  let lastTap = 0;
+  const once = (fn) => () => { if (Date.now() - lastTap < 1000) return; lastTap = Date.now(); fn(); };
+
+  const minimise = once(() => {
+    const id = new URLSearchParams(location.search).get('v');
+    const v = video();
+    const t = v ? Math.floor(v.currentTime) : 0;
+    if (id && native() && tell({ type: 'minimise', id, t })) {
+      if (v) v.pause(); // the app takes over playback (and goes back)
+    } else {
+      history.back();
+    }
+  });
+  // Only ever enters the floating window (iOS has its own button to bring it back).
+  const enterPip = once(() => {
+    const v = video();
     if (!v) return;
     if (v.webkitSupportsPresentationMode && v.webkitSupportsPresentationMode('picture-in-picture')) {
       if (v.webkitPresentationMode !== 'picture-in-picture') v.webkitSetPresentationMode('picture-in-picture');
     } else if (document.pictureInPictureEnabled && !document.pictureInPictureElement) {
       v.requestPictureInPicture().catch(() => {});
     }
-  };
+  });
+
   const SVG = 'http://www.w3.org/2000/svg';
-  const addPipButton = () => {
-    const overlay = document.querySelector('#player-control-overlay');
-    if (!overlay || overlay.querySelector('.dfs-pip')) return;
+  // Built with DOM calls, not innerHTML: YouTube enforces Trusted Types.
+  const iconButton = (cls, label, paths, onTap) => {
     const b = document.createElement('button');
-    b.className = 'dfs-pip';
-    b.setAttribute('aria-label', 'Minimise video');
-    // Built with DOM calls, not innerHTML: YouTube enforces Trusted Types.
+    b.className = 'dfs-btn ' + cls;
+    b.setAttribute('aria-label', label);
     const svg = document.createElementNS(SVG, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '28');
-    svg.setAttribute('height', '28');
-    const arrow = document.createElementNS(SVG, 'path');
-    arrow.setAttribute('d', 'M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'); // chevron down
-    svg.append(arrow);
+    svg.setAttribute('width', '26');
+    svg.setAttribute('height', '26');
+    for (const d of paths) {
+      const p = document.createElementNS(SVG, 'path');
+      p.setAttribute('d', d);
+      svg.append(p);
+    }
     b.append(svg);
-    // Capture phase on pointer and click so YouTube's overlay doesn't treat the
-    // tap as "hide controls" first.
-    const stop = (e) => { e.stopPropagation(); };
+    // Keep YouTube's overlay from treating the tap as "hide the controls" first.
+    const stop = (e) => e.stopPropagation();
     b.addEventListener('touchstart', stop, { passive: true });
     b.addEventListener('pointerdown', stop);
-    b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); enterPip(); });
-    overlay.appendChild(b);
+    b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); onTap(); });
+    return b;
   };
-  const pipStyle = document.createElement('style');
-  pipStyle.textContent = `
-    .dfs-pip { position: absolute; top: 0; left: 0; z-index: 100; width: 48px; height: 48px;
-      padding: 0; border: 0; background: transparent; display: flex; align-items: center;
-      justify-content: center; fill: #fff; filter: drop-shadow(0 0 2px rgba(0,0,0,.6));
-      transition: opacity .2s; }
-    #player-control-overlay:not(.fadein) .dfs-pip { opacity: 0; pointer-events: none; }`;
-  (document.head || document.documentElement).appendChild(pipStyle);
-  new MutationObserver(addPipButton).observe(document.documentElement, { childList: true, subtree: true });
+  const addButtons = () => {
+    if (window.__dfsMini) return;
+    const overlay = document.querySelector('#player-control-overlay');
+    if (!overlay || overlay.querySelector('.dfs-btn')) return;
+    overlay.append(
+      iconButton('dfs-min', 'Minimise video', ['M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'], minimise),
+      iconButton('dfs-pip', 'Picture in picture', [
+        'M21 3H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18v14z',
+        'M19 11h-8v6h8v-6z'], enterPip));
+  };
+  const btnStyle = document.createElement('style');
+  btnStyle.textContent = `
+    .dfs-btn { position: absolute; top: 0; z-index: 100; width: 48px; height: 48px; padding: 0;
+      border: 0; background: transparent; display: flex; align-items: center; justify-content: center;
+      fill: #fff; filter: drop-shadow(0 0 2px rgba(0,0,0,.6)); transition: opacity .2s; }
+    .dfs-min { left: 0; }
+    .dfs-pip { left: 44px; }
+    #player-control-overlay:not(.fadein) .dfs-btn { opacity: 0; pointer-events: none; }`;
+  (document.head || document.documentElement).appendChild(btnStyle);
+  new MutationObserver(addButtons).observe(document.documentElement, { childList: true, subtree: true });
+
+  // 7. Tell the app when a video page opens here, so it can close the small
+  //    player (one video at a time, like the YouTube app).
+  if (!window.__dfsMini) {
+    let lastPath = '';
+    setInterval(() => {
+      if (location.pathname === lastPath) return;
+      lastPath = location.pathname;
+      if (lastPath === '/watch') tell({ type: 'watching' });
+    }, 300);
+  }
+
+  // 8. Remember how far down each list you were, and put you back there when you
+  //    return (YouTube's site always returns to the top).
+  if (!window.__dfsMini) {
+    const key = () => 'dfsScroll:' + location.pathname + location.search;
+    let frozenUntil = 0;
+    let saveTimer;
+    window.addEventListener('scroll', () => {
+      if (location.pathname === '/watch' || Date.now() < frozenUntil) return;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => sessionStorage.setItem(key(), String(Math.round(window.scrollY))), 150);
+    }, { passive: true });
+    // Opening a video: save now, and ignore the jump to the top that follows.
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('a[href*="/watch"]');
+      if (!a || location.pathname === '/watch') return;
+      sessionStorage.setItem(key(), String(Math.round(window.scrollY)));
+      frozenUntil = Date.now() + 1500;
+    }, true);
+    const restore = () => {
+      if (location.pathname === '/watch') return;
+      const y = Number(sessionStorage.getItem(key())) || 0;
+      if (!y) return;
+      frozenUntil = Date.now() + 1500;
+      const start = Date.now();
+      const tick = () => {
+        if (document.documentElement.scrollHeight >= y + window.innerHeight || Date.now() - start > 4000) {
+          window.scrollTo(0, y);
+          setTimeout(() => { if (Math.abs(window.scrollY - y) > 50) window.scrollTo(0, y); }, 600);
+          return;
+        }
+        setTimeout(tick, 100);
+      };
+      tick();
+    };
+    window.addEventListener('popstate', () => setTimeout(restore, 50));
+  }
+
+  // 9. The small player: the app loads the video page in a little web view with
+  //    window.__dfsMini set. Show only the video, filling it, with sound on.
+  if (window.__dfsMini) {
+    const mini = document.createElement('style');
+    mini.textContent = `
+      html, body { background: #000 !important; overflow: hidden !important; }
+      ytm-mobile-topbar-renderer, header, ytm-pivot-bar-renderer, #player-control-container,
+      ytm-single-column-watch-next-results-renderer, .watch-below-the-player,
+      ytm-engagement-panel, c3-toast, ytm-consent-bump-v2-renderer { visibility: hidden !important; }
+      #player-container-id, #player, #movie_player, .html5-video-player {
+        position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
+        margin: 0 !important; padding: 0 !important; z-index: 2147483000 !important; visibility: visible !important; }
+      .html5-video-container { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; }
+      .ytp-unmute, [class*="unmute"] { display: none !important; }
+      .html5-video-player video, .html5-main-video { position: absolute !important; inset: 0 !important;
+        width: 100% !important; height: 100% !important; object-fit: contain !important; }`;
+    (document.head || document.documentElement).appendChild(mini);
+    // Keep it playing with sound (YouTube may start muted when nobody tapped).
+    setInterval(() => {
+      const v = video();
+      if (!v) return;
+      if (v.muted && !document.querySelector('.html5-video-player.ad-showing')) v.muted = false;
+      if (v.paused && v.readyState > 1 && !v.ended) v.play().catch(() => {});
+    }, 500);
+  }
 })();
 true;
