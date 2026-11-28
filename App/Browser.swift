@@ -11,6 +11,10 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     /// The site's own top-bar colour, used behind the status bar like Safari does.
     @Published private(set) var themeColor: UIColor?
     private var themeObservation: NSKeyValueObservation?
+    /// The small player (YouTube only): a second web view that keeps a video
+    /// playing in the corner while you browse. nil when there isn't one.
+    @Published private(set) var mini: WKWebView?
+    private var miniVideoID: String?
 
     override init() {
         webView = Browser.makeWebView()
@@ -25,12 +29,82 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         let refresh = UIRefreshControl()
         refresh.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
         webView.scrollView.refreshControl = refresh
+        // Messages from the page script (window.webkit.messageHandlers.dfs).
+        webView.configuration.userContentController.add(MessageProxy(self), name: "dfs")
         Task {
             // Get the newest scripts first (up to 3 s; otherwise use what we have).
             _ = await Scripts.update(timeout: 3)
             await applyScripts()
             if webView.url == nil { webView.load(URLRequest(url: startURL)) }
+            // Simulator check in CI: `-DFSTestMinimise YES` minimises the start video.
+            if UserDefaults.standard.bool(forKey: "DFSTestMinimise"),
+               let id = URLComponents(url: startURL, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "v" })?.value {
+                try? await Task.sleep(nanoseconds: 12_000_000_000)
+                minimise(videoID: id, at: 0)
+            }
         }
+    }
+
+    // MARK: Small player (YouTube)
+
+    fileprivate func handle(_ body: Any) {
+        guard let message = body as? [String: Any], let type = message["type"] as? String else { return }
+        switch type {
+        case "minimise":
+            guard site == .youtube, let id = message["id"] as? String, !id.isEmpty else { return }
+            minimise(videoID: id, at: (message["t"] as? NSNumber)?.intValue ?? 0)
+        case "watching":
+            closeMini() // a video page opened in the main view: one video at a time
+        default:
+            break
+        }
+    }
+
+    /// Down-arrow on the player: keep the video playing in the small player and
+    /// go back to the page it was opened from.
+    func minimise(videoID: String, at seconds: Int) {
+        openMini(videoID: videoID, at: seconds)
+        webView.pauseAllMediaPlayback(completionHandler: nil)
+        if webView.canGoBack { webView.goBack() } else { webView.load(URLRequest(url: site.home)) }
+    }
+
+    private func openMini(videoID: String, at seconds: Int) {
+        closeMini()
+        let view = Browser.makeWebView()
+        view.scrollView.isScrollEnabled = false
+        view.allowsBackForwardNavigationGestures = false
+        view.backgroundColor = .black
+        miniVideoID = videoID
+        mini = view
+        Task {
+            await Browser.installScripts(on: view, mini: true)
+            if let url = Browser.watchURL(videoID, at: seconds) { view.load(URLRequest(url: url)) }
+        }
+    }
+
+    /// Tap on the small player: open the video full size again, where it got to.
+    func expandMini() {
+        guard let mini, let id = miniVideoID else { return }
+        mini.evaluateJavaScript("Math.floor((document.querySelector('video') || {}).currentTime || 0)") { [weak self] result, _ in
+            guard let self else { return }
+            let seconds = (result as? NSNumber)?.intValue ?? 0
+            self.closeMini()
+            if let url = Browser.watchURL(id, at: seconds) { self.webView.load(URLRequest(url: url)) }
+        }
+    }
+
+    func closeMini() {
+        mini?.pauseAllMediaPlayback(completionHandler: nil)
+        mini?.stopLoading()
+        mini = nil
+        miniVideoID = nil
+    }
+
+    private static func watchURL(_ id: String, at seconds: Int) -> URL? {
+        var c = URLComponents(string: "https://m.youtube.com/watch")
+        c?.queryItems = [URLQueryItem(name: "v", value: id), URLQueryItem(name: "t", value: "\(seconds)s")]
+        return c?.url
     }
 
     /// The home page, or a page given at launch with `-DFSStartURL <url>`
@@ -106,8 +180,16 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
 
     /// Installs the current site script and network block list.
     private func applyScripts() async {
-        let content = webView.configuration.userContentController
+        await Browser.installScripts(on: webView, mini: false)
+    }
+
+    private static func installScripts(on view: WKWebView, mini: Bool) async {
+        let content = view.configuration.userContentController
         content.removeAllUserScripts()
+        if mini {
+            // Tells youtube.js to show only the video (see "The small player" there).
+            content.addUserScript(WKUserScript(source: "window.__dfsMini = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         if let script = Scripts.text(Scripts.files[0]) {
             content.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
@@ -186,5 +268,15 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         } else {
             webView.load(URLRequest(url: site.home))
         }
+    }
+}
+
+/// Forwards page messages to Browser without the web view keeping it alive.
+@MainActor
+private final class MessageProxy: NSObject, WKScriptMessageHandler {
+    weak var browser: Browser?
+    init(_ browser: Browser) { self.browser = browser }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        browser?.handle(message.body)
     }
 }
