@@ -15,5 +15,9 @@ Two personal iPhone apps, **YouTube** and **Instagram**. Each shows its mobile w
 
 ## In the apps
 
-- Each app opens straight onto its site. There are no extra bars or gestures, apart from Safari's own swipe from the left edge to go back.
-- A YouTube link tapped in Instagram opens in the YouTube app, and the other way round (`dfs-youtube://open?u=…`, `dfs-instagram://open?u=…`).
+- **Full screen:** each app opens straight onto its site, down to the bottom edge. The site's own bars sit around the home indicator, like a native app.
+- **Pull to refresh:** pull down at the top of a page to reload it.
+- **YouTube logo / Home:** tapping either while on Home scrolls to the top, or refreshes if you're already there.
+- **Picture-in-Picture (YouTube):** a button sits next to subtitles and settings on the player. The video floats in a corner while you browse, and keeps playing outside the app.
+- **Links between the apps:** a YouTube link tapped in Instagram opens in the YouTube app, and the other way round (`dfs-youtube://open?u=…`, `dfs-instagram://open?u=…`).
+- **Script updates:** the apps download the newest `App/Filters/` scripts from this repo when opened. Script fixes need no reinstall (see [docs/SETUP.md](docs/SETUP.md), Part E).

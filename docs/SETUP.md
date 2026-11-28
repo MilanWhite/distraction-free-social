@@ -43,7 +43,7 @@ A green run's `.ipa` is attached to the run as a zip. Downloading that on a phon
    ```
 2. GitHub builds again and attaches `YouTube.ipa` and `Instagram.ipa` to a Release named `v1.0.0`. It appears on the repo's **Releases** page.
 
-### A3. Private or public repo (your choice; both are free)
+### A3. Private or public repo (public is needed for script updates; see Part E)
 
 - **Private (now):** the free plan gives 2,000 build minutes a month, and Mac minutes count 10×. That's about 200 Mac minutes, or roughly 20 builds a month. Plenty, since you only build when you change something. To download on the phone, you sign in to github.com in Safari once.
 - **Public:** unlimited free minutes, and the download link works without signing in. Nothing secret is in this repo.
@@ -172,18 +172,31 @@ It needs no other upkeep. Refresh All Apps renews **SideStore itself as well as 
 
 ## Part E: Updating the apps later (only when you want to)
 
-1. Edit the code (filters live in `App/Filters/`).
-2. Run `npm test`, then push.
-3. Tag a release so it's downloadable:
-   ```powershell
-   git tag v1.0.1
-   ```
-   ```powershell
-   git push origin v1.0.1
-   ```
-4. On the phone, download the new `YouTube.ipa` and `Instagram.ipa` and open each with SideStore (**+** → Files). Each installs over the old one and keeps your logins.
+There are two kinds of change.
 
-To try filter changes in Safari before building:
+**Script changes: no reinstall.**
+- **What counts:** anything in `App/Filters/` (`youtube.js`, `instagram.js`, `blocklist.json`). That's the Shorts/Reels/ad filtering and the page tweaks such as the logo refresh and the Picture-in-Picture button.
+- **How it reaches your phone:** each app downloads the newest copies from this repo when it opens, and again whenever you come back to it.
+1. Push the change.
+2. Wait about a minute.
+3. Open the app, or switch back to it. If a script changed, the page reloads once by itself.
+- **If the download fails:** offline, or GitHub down, the app keeps using the last good copy. Failing that, it uses the copy built into the app.
+- **Requirement:** this repo must be **public**, so the apps can download the files without a login.
+
+**App changes: reinstall.**
+- **What counts:** anything in `App/*.swift`, `project.yml` or `Targets/`. For example: pull-to-refresh, layout, Picture-in-Picture audio, icons.
+- **Check first:** every push builds both apps and runs them on a simulated iPhone in GitHub's cloud. Screenshots are in the run's **simulator-screenshots** artifact, so layout can be checked before you install.
+1. Push the change.
+2. Tag a release:
+   ```powershell
+   git tag v2.1.0
+   ```
+   ```powershell
+   git push origin v2.1.0
+   ```
+3. On the phone, download the new `YouTube.ipa` and `Instagram.ipa` from the release and open each with SideStore (**+** → Files). Each installs over the old one and keeps your logins.
+
+To try script changes in Safari before pushing:
 1. On the PC, run `npm run userscripts`.
 2. Copy the two files from `userscripts/` into the **Userscripts** Safari extension's folder on your phone.
 
