@@ -143,6 +143,15 @@ jobs:
           xcrun simctl spawn "$UDID" launchctl list | grep -E "local\.dfsocial\.(youtube|instagram)" || echo "WARNING: an app is not running"
           ls -l shots
 
+      - name: Crash reports (should say none)
+        if: always()
+        run: |
+          reports=$(ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -iE "^(YouTube|Instagram)" || true)
+          if [ -z "$reports" ]; then echo "No crash reports for either app."; exit 0; fi
+          echo "CRASH REPORTS FOUND:"; echo "$reports"
+          for r in $reports; do echo "=== $r"; head -c 4000 ~/Library/Logs/DiagnosticReports/"$r"; echo; done
+          exit 1
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
