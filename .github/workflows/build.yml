@@ -8,6 +8,7 @@
 #   which you can download straight from Safari on the phone.
 # - "Run workflow" on the Actions tab builds on demand.
 name: Build IPA
+run-name: Build Social.ipa (${{ github.ref_name }})
 
 on:
   push:
